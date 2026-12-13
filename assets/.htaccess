@@ -1,0 +1,5 @@
+# Makes the browser check for a newer copy of the CSS and JavaScript files
+# every time a page loads, so changes appear without pressing Ctrl + F5.
+<IfModule mod_headers.c>
+    Header set Cache-Control "no-cache"
+</IfModule>

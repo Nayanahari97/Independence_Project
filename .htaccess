@@ -1,0 +1,6 @@
+# Keep session data on the server for 1 hour, longer than the 30-minute idle timeout
+# (SESSION_IDLE_LIMIT in includes/functions.php). PHP's default is 24 minutes, which could
+# delete a session before the timeout, so the user would be signed out without a message.
+<IfModule php_module>
+    php_value session.gc_maxlifetime 3600
+</IfModule>
