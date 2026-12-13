@@ -1,0 +1,3 @@
+# Uploaded files (such as medical certificates) cannot be opened directly.
+# They are shown only through requests/document.php, which checks who is asking.
+Require all denied

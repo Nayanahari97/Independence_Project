@@ -1,0 +1,7 @@
+# Files uploaded by users
+uploads/*
+!uploads/.gitkeep
+!uploads/.htaccess
+
+# Editor files
+.vscode/
