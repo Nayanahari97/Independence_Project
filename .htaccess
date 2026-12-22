@@ -3,4 +3,10 @@
 # delete a session before the timeout, so the user would be signed out without a message.
 <IfModule php_module>
     php_value session.gc_maxlifetime 3600
+
+    # Protect the session cookie, which keeps a user signed in:
+    #   httponly      JavaScript cannot read it
+    #   samesite Lax  a form on another website cannot be sent as the signed-in user
+    php_flag session.cookie_httponly on
+    php_value session.cookie_samesite Lax
 </IfModule>

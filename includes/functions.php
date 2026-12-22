@@ -8,6 +8,14 @@ date_default_timezone_set('Asia/Colombo');
 // check_login.php uses this. To change the length, change only this number.
 const SESSION_IDLE_LIMIT = 30 * 60;
 
+// Makes text safe to show on a page. Use it for every value a user may have typed, for example e($name).
+// It changes special characters such as < into codes such as &lt;, so the browser shows them
+// as ordinary text and never runs them as HTML or JavaScript.
+function e($text)
+{
+    return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
+}
+
 // Saves one row in the audit log: who did what. MySQL adds the time itself.
 function log_action($conn, $userId, $action, $details = null, $requestId = null)
 {

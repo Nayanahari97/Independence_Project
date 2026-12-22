@@ -66,7 +66,7 @@ require '../includes/header.php';
         <button type="button" class="button" id="open-register">+ Register user</button>
 
         <form method="get" class="search-form" role="search">
-            <input type="search" name="search" value="<?= $search ?>" placeholder="Search by name" maxlength="100"
+            <input type="search" name="search" value="<?= e($search) ?>" placeholder="Search by name" maxlength="100"
                    aria-label="Search users by name" <?= $search !== '' ? 'data-active' : '' ?>>
             <button type="submit" class="button">Search</button>
         </form>
@@ -79,19 +79,19 @@ require '../includes/header.php';
             </thead>
             <tbody>
                 <?php if (count($users) === 0): ?>
-                    <tr><td colspan="7" class="empty">No users match "<?= $search ?>".</td></tr>
+                    <tr><td colspan="7" class="empty">No users match "<?= e($search) ?>".</td></tr>
                 <?php endif; ?>
 
                 <?php foreach ($users as $row): ?>
                     <tr class="<?= $row['is_active'] ? '' : 'row-inactive' ?>">
                         <td>
-                            <?= $row['full_name'] ?>
-                            <small class="cell-note"><?= $row['designation'] ?? '' ?></small>
+                            <?= e($row['full_name']) ?>
+                            <small class="cell-note"><?= e($row['designation'] ?? '') ?></small>
                         </td>
-                        <td><?= $row['email'] ?></td>
+                        <td><?= e($row['email']) ?></td>
                         <td><?= $row['position'] ?? $row['role'] ?></td>
-                        <td><?= $row['department'] ?? '-' ?></td>
-                        <td><?= $row['section'] ?? '-' ?></td>
+                        <td><?= e($row['department'] ?? '-') ?></td>
+                        <td><?= e($row['section'] ?? '-') ?></td>
                         <td>
                             <?php if ($row['is_active']): ?>
                                 <span class="tag tag-green">Active</span>
@@ -103,14 +103,14 @@ require '../includes/header.php';
                             <div class="table-actions">
                                 <!-- The Edit button carries this user's details as JSON, so JavaScript can fill the form.
                                      Single quotes are used around it because JSON itself uses double quotes. -->
-                                <button type="button" class="link-button" data-edit-user='<?= json_encode($row, JSON_HEX_APOS) ?>'>Edit</button>
+                                <button type="button" class="link-button" data-edit-user="<?= e(json_encode($row)) ?>">Edit</button>
 
-                                <button type="button" class="link-button" data-reset-user="<?= $row['id'] ?>" data-name="<?= $row['full_name'] ?>">Reset password</button>
+                                <button type="button" class="link-button" data-reset-user="<?= $row['id'] ?>" data-name="<?= e($row['full_name']) ?>">Reset password</button>
 
                                 <!-- No Deactivate button on the Administrator's own row. -->
                                 <?php if ($row['id'] != $user['id']): ?>
                                     <form method="post" action="/independenceProject/admin/set_user_status.php"
-                                          data-confirm="<?= $row['is_active'] ? 'Deactivate' : 'Reactivate' ?> <?= $row['full_name'] ?>?">
+                                          data-confirm="<?= $row['is_active'] ? 'Deactivate' : 'Reactivate' ?> <?= e($row['full_name']) ?>?">
                                         <input type="hidden" name="id" value="<?= $row['id'] ?>">
                                         <?php if ($row['is_active']): ?>
                                             <input type="hidden" name="active" value="0">

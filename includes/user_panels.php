@@ -40,24 +40,24 @@ $form['section_id'] = $form['section_id'] ?? '';
         <?php if (count($userErrors) > 0): ?>
             <div class="alert alert-error" role="alert">
                 <?php foreach ($userErrors as $error): ?>
-                    <div><?= $error ?></div>
+                    <div><?= e($error) ?></div>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
 
         <!-- The id of the user being edited (empty when registering). -->
-        <input type="hidden" name="id" id="user-id" value="<?= $userPanel['id'] ?? '' ?>">
+        <input type="hidden" name="id" id="user-id" value="<?= e($userPanel['id'] ?? '') ?>">
 
         <label for="full_name">Full name</label>
-        <input type="text" id="full_name" name="full_name" maxlength="100" value="<?= $form['full_name'] ?>" required>
+        <input type="text" id="full_name" name="full_name" maxlength="100" value="<?= e($form['full_name']) ?>" required>
 
         <!-- The job title, as written on UCSC's forms, for example "Lecturer" or "Management Assistant". -->
         <label for="designation">Designation</label>
-        <input type="text" id="designation" name="designation" maxlength="100" value="<?= $form['designation'] ?>"
+        <input type="text" id="designation" name="designation" maxlength="100" value="<?= e($form['designation']) ?>"
                placeholder="e.g. Lecturer, Management Assistant" required>
 
         <label for="email">Email address</label>
-        <input type="email" id="email" name="email" maxlength="150" value="<?= $form['email'] ?>" required>
+        <input type="email" id="email" name="email" maxlength="150" value="<?= e($form['email']) ?>" required>
 
         <!-- Passwords are only set when registering. Later changes use Reset password. -->
         <div id="password-fields">
@@ -95,7 +95,7 @@ $form['section_id'] = $form['section_id'] ?? '';
                 <option value="">Choose a department</option>
                 <?php foreach ($departments as $department): ?>
                     <option value="<?= $department['id'] ?>"
-                        <?= $form['department_id'] == $department['id'] ? 'selected' : '' ?>><?= $department['name'] ?></option>
+                        <?= $form['department_id'] == $department['id'] ? 'selected' : '' ?>><?= e($department['name']) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
@@ -107,7 +107,7 @@ $form['section_id'] = $form['section_id'] ?? '';
                 <option value="">Choose a section</option>
                 <?php foreach ($sections as $section): ?>
                     <option value="<?= $section['id'] ?>" data-department="<?= $section['department_id'] ?>"
-                        <?= $form['section_id'] == $section['id'] ? 'selected' : '' ?>><?= $section['name'] ?></option>
+                        <?= $form['section_id'] == $section['id'] ? 'selected' : '' ?>><?= e($section['name']) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
@@ -126,18 +126,18 @@ $form['section_id'] = $form['section_id'] ?? '';
         <h2 id="reset-panel-title">Reset password</h2>
         <button type="button" class="link-button panel-close" data-close-panel aria-label="Close">&times;</button>
     </div>
-    <p class="panel-note">New temporary password for <strong id="reset-name"><?= $resetPanel['name'] ?? '' ?></strong></p>
+    <p class="panel-note">New temporary password for <strong id="reset-name"><?= e($resetPanel['name'] ?? '') ?></strong></p>
 
     <form method="post" action="/independenceProject/admin/reset_password.php">
         <?php if (count($resetErrors) > 0): ?>
             <div class="alert alert-error" role="alert">
                 <?php foreach ($resetErrors as $error): ?>
-                    <div><?= $error ?></div>
+                    <div><?= e($error) ?></div>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
 
-        <input type="hidden" name="id" id="reset-id" value="<?= $resetPanel['id'] ?? '' ?>">
+        <input type="hidden" name="id" id="reset-id" value="<?= e($resetPanel['id'] ?? '') ?>">
 
         <label for="new_password">New password</label>
         <input type="password" id="new_password" name="password" minlength="8" autocomplete="new-password" required>

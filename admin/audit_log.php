@@ -34,7 +34,7 @@ require '../includes/header.php';
 
 <div class="page-heading page-heading-end">
     <form method="get" class="search-form" role="search">
-        <input type="search" name="search" value="<?= $search ?>" placeholder="Search by name or action" maxlength="100"
+        <input type="search" name="search" value="<?= e($search) ?>" placeholder="Search by name or action" maxlength="100"
                aria-label="Search the audit log by name or action" <?= $search !== '' ? 'data-active' : '' ?>>
         <button type="submit" class="button">Search</button>
     </form>
@@ -54,10 +54,10 @@ require '../includes/header.php';
                 <tr>
                     <!-- For example 07 Nov 2026, 18:54 -->
                     <td class="nowrap"><?= date('d M Y, H:i', strtotime($entry['created_at'])) ?></td>
-                    <td><?= $entry['full_name'] ?></td>
+                    <td><?= e($entry['full_name']) ?></td>
                     <!-- USER_REGISTERED is shown as "User registered" -->
                     <td><span class="tag"><?= ucfirst(strtolower(str_replace('_', ' ', $entry['action']))) ?></span></td>
-                    <td><?= $entry['details'] ?? '-' ?></td>
+                    <td><?= e($entry['details'] ?? '-') ?></td>
                 </tr>
             <?php endforeach; ?>
         </tbody>

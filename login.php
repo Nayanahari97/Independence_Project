@@ -73,15 +73,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h2>Sign in</h2>
 
         <?php if ($loginMessage !== '' && $error === ''): ?>
-            <p class="alert alert-info" role="status"><?= $loginMessage ?></p>
+            <p class="alert alert-info" role="status"><?= e($loginMessage) ?></p>
         <?php endif; ?>
 
         <?php if ($error !== ''): ?>
-            <p class="alert alert-error" role="alert">! &nbsp;<?= $error ?></p>
+            <p class="alert alert-error" role="alert">! &nbsp;<?= e($error) ?></p>
         <?php endif; ?>
 
         <label for="email">Email address</label>
-        <input type="email" id="email" name="email" value="<?= $email ?>" required autofocus>
+        <input type="email" id="email" name="email" value="<?= e($email) ?>" required autofocus>
 
         <label for="password">Password</label>
         <div class="password-field">

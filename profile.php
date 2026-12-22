@@ -54,15 +54,15 @@ require 'includes/header.php';
     <section class="card detail-card">
         <h2>Account details</h2>
         <dl class="detail-list">
-            <dt>Full name</dt><dd><?= $user['full_name'] ?></dd>
-            <dt>Designation</dt><dd><?= $user['designation'] ?? '-' ?></dd>
-            <dt>Email address</dt><dd><?= $user['email'] ?></dd>
+            <dt>Full name</dt><dd><?= e($user['full_name']) ?></dd>
+            <dt>Designation</dt><dd><?= e($user['designation'] ?? '-') ?></dd>
+            <dt>Email address</dt><dd><?= e($user['email']) ?></dd>
             <dt>Role</dt><dd><?= $user['role'] ?></dd>
             <?php if ($user['position']): ?>
                 <dt>Position</dt><dd><?= $user['position'] ?></dd>
             <?php endif; ?>
-            <dt>Department</dt><dd><?= $user['department'] ?? '-' ?></dd>
-            <dt>Section</dt><dd><?= $user['section'] ?? '-' ?></dd>
+            <dt>Department</dt><dd><?= e($user['department'] ?? '-') ?></dd>
+            <dt>Section</dt><dd><?= e($user['section'] ?? '-') ?></dd>
         </dl>
     </section>
 
@@ -72,7 +72,7 @@ require 'includes/header.php';
 
         <?php if ($success !== ''): ?>
             <div class="alert alert-success alert-dismissible" role="status" data-dismissible>
-                <span><?= $success ?></span>
+                <span><?= e($success) ?></span>
                 <button type="button" class="alert-close" aria-label="Close message">&times;</button>
             </div>
         <?php endif; ?>
@@ -80,7 +80,7 @@ require 'includes/header.php';
         <?php if (count($errors) > 0): ?>
             <div class="alert alert-error" role="alert">
                 <?php foreach ($errors as $error): ?>
-                    <div><?= $error ?></div>
+                    <div><?= e($error) ?></div>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
