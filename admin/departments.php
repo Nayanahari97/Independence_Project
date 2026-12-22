@@ -1,7 +1,6 @@
 <?php
 // The Administrator's page for departments, sections and positions.
-// The lists are read from the database.
-// UI ONLY: the Add and Edit forms are not connected yet, so they do not save anything.
+// The Add and Edit panels are saved by save_department.php and save_section.php.
 session_start();
 require '../includes/db.php';
 require '../includes/functions.php';
@@ -70,7 +69,8 @@ require '../includes/header.php';
 <section class="section-block">
     <div class="page-heading">
         <h2 class="section-title">Departments</h2>
-        <button type="button" class="button" data-open-panel="department-panel" data-title="Add department">+ Add department</button>
+        <button type="button" class="button" data-open-panel="department-panel" data-title="Add department"
+                data-fill-department-id="">+ Add department</button>
     </div>
 
     <div class="card table-wrap">
@@ -81,10 +81,10 @@ require '../includes/header.php';
             <tbody>
                 <?php foreach ($departments as $department): ?>
                     <tr>
-                        <td><?= $department['name'] ?></td>
+                        <td><?= e($department['name']) ?></td>
                         <td>
                             <?php if ($department['hod']): ?>
-                                <?= $department['hod'] ?>
+                                <?= e($department['hod']) ?>
                             <?php else: ?>
                                 <span class="tag status-returned">No active HOD</span>
                             <?php endif; ?>
@@ -93,7 +93,8 @@ require '../includes/header.php';
                         <td>
                             <div class="table-actions">
                                 <button type="button" class="link-button" data-open-panel="department-panel"
-                                        data-title="Edit department" data-fill-department-name="<?= $department['name'] ?>">Edit</button>
+                                        data-title="Edit department" data-fill-department-id="<?= $department['id'] ?>"
+                                        data-fill-department-name="<?= e($department['name']) ?>">Edit</button>
                             </div>
                         </td>
                     </tr>
@@ -106,7 +107,8 @@ require '../includes/header.php';
 <section class="section-block">
     <div class="page-heading">
         <h2 class="section-title">Sections</h2>
-        <button type="button" class="button" data-open-panel="section-panel" data-title="Add section">+ Add section</button>
+        <button type="button" class="button" data-open-panel="section-panel" data-title="Add section"
+                data-fill-section-id="">+ Add section</button>
     </div>
 
     <div class="card table-wrap">
@@ -117,13 +119,14 @@ require '../includes/header.php';
             <tbody>
                 <?php foreach ($sections as $section): ?>
                     <tr>
-                        <td><?= $section['name'] ?></td>
-                        <td><?= $section['department'] ?></td>
-                        <td><?= $section['coordinator'] ?? '-' ?></td>
+                        <td><?= e($section['name']) ?></td>
+                        <td><?= e($section['department']) ?></td>
+                        <td><?= e($section['coordinator'] ?? '-') ?></td>
                         <td>
                             <div class="table-actions">
                                 <button type="button" class="link-button" data-open-panel="section-panel" data-title="Edit section"
-                                        data-fill-section-name="<?= $section['name'] ?>"
+                                        data-fill-section-id="<?= $section['id'] ?>"
+                                        data-fill-section-name="<?= e($section['name']) ?>"
                                         data-fill-section-department="<?= $section['department_id'] ?>">Edit</button>
                             </div>
                         </td>
@@ -148,7 +151,7 @@ require '../includes/header.php';
     </div>
 </section>
 
-<!-- ================= Slide-in panels (UI ONLY: they do not save yet) ================= -->
+<!-- ================= Slide-in panels ================= -->
 <div class="panel-backdrop" id="panel-backdrop"></div>
 
 <aside class="slide-panel" id="department-panel" role="dialog" aria-modal="true" aria-labelledby="department-panel-title">
@@ -157,9 +160,11 @@ require '../includes/header.php';
         <button type="button" class="link-button panel-close" data-close-panel aria-label="Close">&times;</button>
     </div>
 
-    <form data-ui-only>
+    <form method="post" action="/independenceProject/admin/save_department.php">
+        <!-- Empty for a new department; the Edit button fills in its id. -->
+        <input type="hidden" id="department-id" name="id" value="">
         <label for="department-name">Department name</label>
-        <input type="text" id="department-name" maxlength="100" required>
+        <input type="text" id="department-name" name="name" maxlength="100" required>
 
 
         <div class="form-actions">
@@ -175,17 +180,19 @@ require '../includes/header.php';
         <button type="button" class="link-button panel-close" data-close-panel aria-label="Close">&times;</button>
     </div>
 
-    <form data-ui-only>
+    <form method="post" action="/independenceProject/admin/save_section.php">
+        <!-- Empty for a new section; the Edit button fills in its id. -->
+        <input type="hidden" id="section-id" name="id" value="">
         <label for="section-department">Department</label>
-        <select id="section-department" required>
+        <select id="section-department" name="department" required>
             <option value="">Choose a department</option>
             <?php foreach ($departments as $department): ?>
-                <option value="<?= $department['id'] ?>"><?= $department['name'] ?></option>
+                <option value="<?= $department['id'] ?>"><?= e($department['name']) ?></option>
             <?php endforeach; ?>
         </select>
 
         <label for="section-name">Section name</label>
-        <input type="text" id="section-name" maxlength="100" required>
+        <input type="text" id="section-name" name="name" maxlength="100" required>
 
 
         <div class="form-actions">
