@@ -1,13 +1,11 @@
 <?php
-// UI ONLY: the Bursar's yearly item budgets, one for each item category.
-// The Bursar adds a year's budget and edits it; the forms check what is typed but do not save yet.
-// It shows sample budgets until budgets are saved in the database.
+// The Bursar's yearly item budgets, one for each item category.
+// The Bursar adds a year's budget or changes it (saved by save_budget.php).
 session_start();
 require '../includes/db.php';
 require '../includes/functions.php';
 require '../includes/check_login.php';
-require '../includes/sample_requests.php';
-require '../includes/sample_budgets.php';
+require '../includes/request_functions.php';
 
 // Only the Bursar manages budgets.
 if ($user['position'] !== 'Bursar') {
@@ -17,17 +15,26 @@ if ($user['position'] !== 'Bursar') {
 
 $pageTitle = 'Budgets';
 
-$budgets = sample_budgets();
-
-// The year to show: ?year=2027 in the address, or this year.
-$years = array_keys($budgets);
-$year = $_GET['year'] ?? date('Y');
-if (!in_array($year, $years)) {
-    $year = date('Y');
+// All budgets: $budgets[year][category id] is the amount.
+$budgets = [];
+foreach ($conn->query('SELECT year, category_id, amount FROM budgets') as $row) {
+    $budgets[$row['year']][$row['category_id']] = (float) $row['amount'];
 }
 
+// The years to choose from: every year with a budget, and always this year and next year.
+$thisYear = (int) date('Y');
+$years = array_unique(array_merge(array_keys($budgets), [$thisYear, $thisYear + 1]));
+sort($years);
+
+// The year to show: ?year=2027 in the address, or this year.
+$year = $_GET['year'] ?? date('Y');
+if (!in_array($year, $years)) {
+    $year = $thisYear;
+}
+$canEdit = $year >= $thisYear;   // the budgets of past years can only be viewed
+
 // The item categories come from the database.
-$categories = $conn->query('SELECT name FROM item_categories ORDER BY name')->fetchAll();
+$categories = $conn->query('SELECT id, name FROM item_categories ORDER BY name')->fetchAll();
 
 // One row for each category, with how much is used and left.
 $rows = [];
@@ -35,11 +42,12 @@ $totals = ['allocated' => 0, 'approved' => 0, 'reserved' => 0, 'remaining' => 0]
 
 foreach ($categories as $category) {
     $name = $category['name'];
-    $allocated = $budgets[$year][$name] ?? null;   // null: no budget set yet
-    $use = budget_use($sampleRequests, $name, $year);
+    $allocated = $budgets[$year][$category['id']] ?? null;   // null: no budget set yet
+    $use = budget_use($conn, $category['id'], $year);
     $remaining = ($allocated ?? 0) - $use['approved'] - $use['reserved'];
 
     $rows[] = [
+        'id'        => $category['id'],
         'category'  => $name,
         'allocated' => $allocated,
         'approved'  => $use['approved'],
@@ -60,7 +68,7 @@ require '../includes/header.php';
 <div class="page-heading">
     <h1>Item budgets</h1>
     <button type="button" class="button" data-open-panel="budget-panel" data-title="Add budget"
-            data-fill-budget-year="<?= $year ?>">+ Add budget</button>
+            data-fill-budget-year="<?= $canEdit ? $year : $thisYear ?>">+ Add budget</button>
 </div>
 
 <form method="get" class="filter-bar card">
@@ -101,14 +109,16 @@ require '../includes/header.php';
             <tbody>
                 <?php foreach ($rows as $row): ?>
                     <tr>
-                        <td><?= $row['category'] ?></td>
+                        <td><?= e($row['category']) ?></td>
                         <?php if ($row['allocated'] === null): ?>
                             <td colspan="5"><span class="tag status-returned">No budget set for <?= $year ?></span></td>
                             <td>
                                 <div class="table-actions">
+                                    <?php if ($canEdit): ?>
                                     <button type="button" class="link-button" data-open-panel="budget-panel" data-title="Add budget"
                                             data-fill-budget-year="<?= $year ?>"
-                                            data-fill-budget-category="<?= $row['category'] ?>">Set budget</button>
+                                            data-fill-budget-category="<?= $row['id'] ?>">Set budget</button>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         <?php else: ?>
@@ -124,10 +134,12 @@ require '../includes/header.php';
                             </td>
                             <td>
                                 <div class="table-actions">
+                                    <?php if ($canEdit): ?>
                                     <button type="button" class="link-button" data-open-panel="budget-panel" data-title="Edit budget"
                                             data-fill-budget-year="<?= $year ?>"
-                                            data-fill-budget-category="<?= $row['category'] ?>"
+                                            data-fill-budget-category="<?= $row['id'] ?>"
                                             data-fill-budget-amount="<?= $row['allocated'] ?>">Edit</button>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         <?php endif; ?>
@@ -142,7 +154,7 @@ require '../includes/header.php';
     </p>
 </section>
 
-<!-- ================= Add / edit budget panel (UI ONLY: it does not save yet) ================= -->
+<!-- ================= Add / edit budget panel ================= -->
 <div class="panel-backdrop" id="panel-backdrop"></div>
 
 <aside class="slide-panel" id="budget-panel" role="dialog" aria-modal="true" aria-labelledby="budget-panel-title">
@@ -151,7 +163,7 @@ require '../includes/header.php';
         <button type="button" class="link-button panel-close" data-close-panel aria-label="Close">&times;</button>
     </div>
 
-    <form data-ui-only>
+    <form method="post" action="/independenceProject/bursar/save_budget.php">
         <label for="budget-year">Year</label>
         <select id="budget-year" name="year" required>
             <?php for ($option = date('Y'); $option <= date('Y') + 1; $option++): ?>
@@ -163,7 +175,7 @@ require '../includes/header.php';
         <select id="budget-category" name="category" required>
             <option value="">Choose a category</option>
             <?php foreach ($categories as $category): ?>
-                <option value="<?= $category['name'] ?>"><?= $category['name'] ?></option>
+                <option value="<?= $category['id'] ?>"><?= e($category['name']) ?></option>
             <?php endforeach; ?>
         </select>
 

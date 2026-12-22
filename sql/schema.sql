@@ -89,6 +89,16 @@ CREATE TABLE items (
     CONSTRAINT fk_item_category FOREIGN KEY (category_id) REFERENCES item_categories (id)
 ) ENGINE=InnoDB;
 
+-- The Bursar's yearly budget of each item category. No row means no budget is set for that year yet.
+CREATE TABLE budgets (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    category_id INT UNSIGNED NOT NULL,
+    year        SMALLINT UNSIGNED NOT NULL,
+    amount      DECIMAL(12, 2) NOT NULL,       -- the amount allocated for the whole year
+    UNIQUE KEY uq_budget_year (category_id, year),
+    CONSTRAINT fk_budget_category FOREIGN KEY (category_id) REFERENCES item_categories (id)
+) ENGINE=InnoDB;
+
 -- ---------------------------------------------------------------------
 -- Requests. Shared fields live here; type-specific fields live in
 -- leave_details, and in item_request_details with its item_request_lines.
@@ -148,9 +158,24 @@ CREATE TABLE item_request_lines (
     CONSTRAINT fk_line_item    FOREIGN KEY (item_id)    REFERENCES items (id)
 ) ENGINE=InnoDB;
 
+-- One row for each decision an approver makes on a request. This is the approval history.
+-- For the Bursar, Approved means "funds confirmed".
+CREATE TABLE decisions (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    request_id  INT UNSIGNED NOT NULL,
+    approver_id INT UNSIGNED NOT NULL,         -- who decided
+    position_id INT UNSIGNED NOT NULL,         -- the position they held when they decided
+    decision    ENUM('Approved', 'Returned', 'Rejected') NOT NULL,
+    comment     VARCHAR(300) NULL,             -- required to return or reject
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_decision_request  FOREIGN KEY (request_id)  REFERENCES requests (id) ON DELETE CASCADE,
+    CONSTRAINT fk_decision_approver FOREIGN KEY (approver_id) REFERENCES users (id),
+    CONSTRAINT fk_decision_position FOREIGN KEY (position_id) REFERENCES positions (id)
+) ENGINE=InnoDB;
+
 -- ---------------------------------------------------------------------
 -- Audit log: every action, with the user, request, action and time.
--- It also serves as the history of each request.
+-- (The approval history of a request is in the decisions table.)
 -- ---------------------------------------------------------------------
 
 CREATE TABLE audit_log (
@@ -174,6 +199,7 @@ CREATE TABLE notifications (
     user_id    INT UNSIGNED NOT NULL,     -- who receives it
     request_id INT UNSIGNED NOT NULL,     -- the request it is about
     message    VARCHAR(255) NOT NULL,
+    kind       ENUM('waiting', 'approved', 'returned', 'rejected') NOT NULL DEFAULT 'waiting',  -- the colour of the dot
     is_read    TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_notification_user    FOREIGN KEY (user_id)    REFERENCES users (id),

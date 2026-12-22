@@ -7,8 +7,6 @@
 //   data-title="..."               on that button: the heading to show in the panel
 //   data-fill-<input-id>="value"   on that button: puts a value into an input or select in the panel
 //   data-close-panel               on a button: closes the open panel
-//
-// Forms marked data-ui-only (not connected yet) are handled by forms.js, which must be loaded too.
 
 const backdrop = document.getElementById('panel-backdrop');
 const panels = document.querySelectorAll('.slide-panel');
@@ -41,7 +39,7 @@ document.querySelectorAll('[data-open-panel]').forEach(function (button) {
         closePanels();
         panel.classList.add('open');
         backdrop.classList.add('open');
-        panel.querySelector('input, select').focus();
+        panel.querySelector('input:not([type="hidden"]), select').focus();
     });
 });
 

@@ -1,14 +1,12 @@
 <?php
-// UI ONLY: the Bursar's item price list. Staff choose from these items when they make an item request,
-// so they do not get quotations themselves. The Bursar adds items, updates their prices, and
-// deactivates items that can no longer be requested. The forms check what is typed but do not save yet.
-// It shows sample items until items are saved in the database.
+// The Bursar's item price list. Staff choose from these items when they make an item request,
+// so they do not get quotations themselves. The Bursar adds items and updates their prices (save_item.php),
+// and deactivates items that can no longer be requested (set_item_status.php).
 session_start();
 require '../includes/db.php';
 require '../includes/functions.php';
 require '../includes/check_login.php';
-require '../includes/sample_items.php';
-require '../includes/sample_budgets.php';   // for format_rupees()
+require '../includes/request_functions.php';   // for format_rupees()
 
 // Only the Bursar manages the item price list.
 if ($user['position'] !== 'Bursar') {
@@ -18,23 +16,20 @@ if ($user['position'] !== 'Bursar') {
 
 $pageTitle = 'Item price list';
 
-$items = sample_items();
-
-// The category to show: ?category=... in the address, or all of them.
+// The category to show: ?category=2 in the address, or all of them.
 $filterCategory = $_GET['category'] ?? '';
 
-// The categories come from the database.
-$categories = $conn->query('SELECT name FROM item_categories ORDER BY name')->fetchAll();
+$categories = $conn->query('SELECT id, name FROM item_categories ORDER BY name')->fetchAll();
 
-// Count the items for the cards.
+// All the items, grouped by category: $items[category id] is the list of that category's items.
+$items = [];
 $itemCount = 0;
 $inactiveCount = 0;
-foreach ($items as $categoryItems) {
-    foreach ($categoryItems as $item) {
-        $itemCount++;
-        if (!$item['active']) {
-            $inactiveCount++;
-        }
+foreach ($conn->query('SELECT * FROM items ORDER BY name') as $item) {
+    $items[$item['category_id']][] = $item;
+    $itemCount++;
+    if (!$item['is_active']) {
+        $inactiveCount++;
     }
 }
 
@@ -42,7 +37,8 @@ require '../includes/header.php';
 ?>
 <div class="page-heading">
     <h1>Item price list</h1>
-    <button type="button" class="button" data-open-panel="item-price-panel" data-title="Add item">+ Add item</button>
+    <button type="button" class="button" data-open-panel="item-price-panel" data-title="Add item"
+            data-fill-item-id="">+ Add item</button>
 </div>
 
 <section class="cards">
@@ -57,7 +53,7 @@ require '../includes/header.php';
         <select id="category" name="category">
             <option value="">All categories</option>
             <?php foreach ($categories as $category): ?>
-                <option value="<?= $category['name'] ?>" <?= $filterCategory === $category['name'] ? 'selected' : '' ?>><?= $category['name'] ?></option>
+                <option value="<?= $category['id'] ?>" <?= $filterCategory == $category['id'] ? 'selected' : '' ?>><?= e($category['name']) ?></option>
             <?php endforeach; ?>
         </select>
     </div>
@@ -68,24 +64,28 @@ require '../includes/header.php';
 </form>
 
 <!-- One table for each category. -->
-<?php foreach ($items as $categoryName => $categoryItems): ?>
-    <?php if ($filterCategory !== '' && $filterCategory !== $categoryName) continue; ?>
+<?php foreach ($categories as $category): ?>
+    <?php if ($filterCategory !== '' && $filterCategory != $category['id']) continue; ?>
     <section class="section-block">
-        <h2 class="section-title"><?= $categoryName ?></h2>
+        <h2 class="section-title"><?= e($category['name']) ?></h2>
         <div class="card table-wrap">
             <table>
                 <thead>
                     <tr><th>Item</th><th>Unit</th><th class="amount">Current price</th><th>Price updated</th><th>Status</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($categoryItems as $item): ?>
-                        <tr class="<?= $item['active'] ? '' : 'row-inactive' ?>">
-                            <td><?= $item['name'] ?></td>
-                            <td><?= $item['unit'] ?></td>
-                            <td class="amount"><?= format_rupees($item['price']) ?></td>
-                            <td class="nowrap"><?= $item['updated'] ?></td>
+                    <?php if (!isset($items[$category['id']])): ?>
+                        <tr><td colspan="6" class="empty">No items in this category yet.</td></tr>
+                    <?php endif; ?>
+
+                    <?php foreach ($items[$category['id']] ?? [] as $item): ?>
+                        <tr class="<?= $item['is_active'] ? '' : 'row-inactive' ?>">
+                            <td><?= e($item['name']) ?></td>
+                            <td><?= e($item['unit']) ?></td>
+                            <td class="amount"><?= format_rupees($item['unit_price']) ?></td>
+                            <td class="nowrap"><?= date('d M Y', strtotime($item['updated_at'])) ?></td>
                             <td>
-                                <?php if ($item['active']): ?>
+                                <?php if ($item['is_active']): ?>
                                     <span class="tag tag-green">Can be requested</span>
                                 <?php else: ?>
                                     <span class="tag tag-red">Deactivated</span>
@@ -94,13 +94,17 @@ require '../includes/header.php';
                             <td>
                                 <div class="table-actions">
                                     <button type="button" class="link-button" data-open-panel="item-price-panel" data-title="Edit item"
-                                            data-fill-item-category="<?= $categoryName ?>"
-                                            data-fill-item-name="<?= $item['name'] ?>"
-                                            data-fill-item-unit="<?= $item['unit'] ?>"
-                                            data-fill-item-price="<?= $item['price'] ?>">Edit</button>
+                                            data-fill-item-id="<?= $item['id'] ?>"
+                                            data-fill-item-category="<?= $item['category_id'] ?>"
+                                            data-fill-item-name="<?= e($item['name']) ?>"
+                                            data-fill-item-unit="<?= e($item['unit']) ?>"
+                                            data-fill-item-price="<?= $item['unit_price'] ?>">Edit</button>
                                     <!-- Deactivating keeps the item for old requests, but it can no longer be chosen. -->
-                                    <form data-ui-only data-confirm="<?= $item['active'] ? 'Deactivate' : 'Reactivate' ?> <?= $item['name'] ?>?">
-                                        <button type="submit" class="link-button"><?= $item['active'] ? 'Deactivate' : 'Reactivate' ?></button>
+                                    <form method="post" action="/independenceProject/bursar/set_item_status.php"
+                                          data-confirm="<?= $item['is_active'] ? 'Deactivate' : 'Reactivate' ?> <?= e($item['name']) ?>?">
+                                        <input type="hidden" name="id" value="<?= $item['id'] ?>">
+                                        <input type="hidden" name="active" value="<?= $item['is_active'] ? '0' : '1' ?>">
+                                        <button type="submit" class="link-button"><?= $item['is_active'] ? 'Deactivate' : 'Reactivate' ?></button>
                                     </form>
                                 </div>
                             </td>
@@ -112,7 +116,7 @@ require '../includes/header.php';
     </section>
 <?php endforeach; ?>
 
-<!-- ================= Add / edit item panel (UI ONLY: it does not save yet) ================= -->
+<!-- ================= Add / edit item panel ================= -->
 <div class="panel-backdrop" id="panel-backdrop"></div>
 
 <aside class="slide-panel" id="item-price-panel" role="dialog" aria-modal="true" aria-labelledby="item-price-panel-title">
@@ -121,12 +125,15 @@ require '../includes/header.php';
         <button type="button" class="link-button panel-close" data-close-panel aria-label="Close">&times;</button>
     </div>
 
-    <form data-ui-only>
+    <form method="post" action="/independenceProject/bursar/save_item.php">
+        <!-- Empty for a new item; the Edit button fills in the item's id. -->
+        <input type="hidden" id="item-id" name="id" value="">
+
         <label for="item-category">Category</label>
         <select id="item-category" name="category" required>
             <option value="">Choose a category</option>
             <?php foreach ($categories as $category): ?>
-                <option value="<?= $category['name'] ?>"><?= $category['name'] ?></option>
+                <option value="<?= $category['id'] ?>"><?= e($category['name']) ?></option>
             <?php endforeach; ?>
         </select>
 
