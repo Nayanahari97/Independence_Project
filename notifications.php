@@ -1,7 +1,6 @@
 <?php
 // The staff member's notifications, newest first: decisions on their requests,
 // requests waiting for them (approvers) and leave in their section (Coordinators).
-// UI ONLY: sample notifications until they are saved in the database.
 // (header.php gets this user's notifications into $myNotifications and $unreadCount.)
 session_start();
 require 'includes/db.php';
@@ -23,7 +22,9 @@ require 'includes/header.php';
 ?>
 <div class="page-heading">
     <h1>Notifications</h1>
-    <button type="button" class="button button-outline" data-mark-all-read>Mark all as read</button>
+    <form method="post" action="/independenceProject/mark_notifications_read.php">
+        <button type="submit" class="button button-outline">Mark all as read</button>
+    </form>
 </div>
 
 <div class="notification-tabs">
@@ -41,7 +42,7 @@ require 'includes/header.php';
         <a class="notification-item <?= $notification['unread'] ? 'unread' : '' ?>" href="<?= $notification['link'] ?>">
             <span class="notification-dot dot-<?= $notification['kind'] ?>"></span>
             <span>
-                <strong><?= $notification['reference'] ?></strong> <?= $notification['message'] ?>
+                <strong><?= e($notification['reference']) ?></strong> <?= e($notification['message']) ?>
                 <small><?= $notification['when'] ?></small>
             </span>
         </a>

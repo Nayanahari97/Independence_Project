@@ -16,8 +16,8 @@ if (isset($_SESSION['last_activity']) && time() - $_SESSION['last_activity'] > S
     log_action($conn, $_SESSION['user_id'], 'SESSION_TIMEOUT', 'Signed out after ' . (SESSION_IDLE_LIMIT / 60) . ' minutes without activity');
 
     // Delete the old session, then start a fresh empty one only to carry the message to the login page.
-    $_SESSION = [];
-    session_destroy();
+    $_SESSION = [];//empty the session array when logged out due to inactivity
+    session_destroy();//delete old session
     session_start();
     $_SESSION['login_message'] = 'You were signed out because you were inactive for ' . (SESSION_IDLE_LIMIT / 60) . ' minutes. Please sign in again.';
 
@@ -28,6 +28,7 @@ if (isset($_SESSION['last_activity']) && time() - $_SESSION['last_activity'] > S
 $_SESSION['last_activity'] = time();
 
 // Load the user, with the names of their position, department and section.
+//JOIN would drop that user, because nothing matches. LEFT JOIN keeps the user, and puts null (empty) for the missing name
 $stmt = $conn->prepare(
     'SELECT users.id, users.full_name, users.designation, users.email, users.role, users.department_id,
             positions.name AS position, departments.name AS department, sections.name AS section

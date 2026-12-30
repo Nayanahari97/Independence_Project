@@ -3,17 +3,18 @@ session_start();
 require 'includes/db.php';
 require 'includes/functions.php';
 
-// Someone who is already logged in does not need this page.
+// Someone who is already logged in does not need to show login page.
 if (isset($_SESSION['user_id'])) {
     header('Location: /independenceProject/dashboard.php');
     exit;
 }
 
-$error = '';
-$email = '';
+$error = ''; //The message "Invalid email or password". It's filled in only if the login fails
+$email = ''; //The email the user typed. After a failed login, it can be put back in the box
 
 // A message from check_login.php (for example "signed out because you were inactive"), shown once.
 $loginMessage = $_SESSION['login_message'] ?? '';
+//remove the message from session, otherwise user would see signed out message every time refresh the log in.
 unset($_SESSION['login_message']);
 
 // This part runs only when the Sign in button is clicked.
@@ -24,15 +25,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Find an active user with this email. The ? is filled in by execute(),
     // so the typed text can never change the SQL (this prevents SQL injection).
     $stmt = $conn->prepare('SELECT id, password_hash FROM users WHERE email = ? AND is_active = 1');
-    $stmt->execute([$email]);
-    $account = $stmt->fetch();
+    $stmt->execute([$email]); //search the email
+    $account = $stmt->fetch(); //hold the id and password_hash value in the account variable
 
     // The database stores only a hash of each password. password_verify() checks the typed password against it.
+    // $account=Was a user found with this email?
     if ($account && password_verify($password, $account['password_hash'])) {
         // Give the browser a new session id, so an old one cannot be reused by someone else.
         session_regenerate_id(true);
 
-        // Saving the user's id in the session is what "being logged in" means.
+        // Take the id from $account, save it in session with the name user_id. Saving the user's id in the session is what "being logged in" means.
         $_SESSION['user_id'] = $account['id'];
         $_SESSION['last_activity'] = time();   // the idle timeout starts counting from now
 

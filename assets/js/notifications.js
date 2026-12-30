@@ -29,16 +29,3 @@ if (bellButton && bellMenu) {
         }
     });
 }
-
-// "Mark all as read": removes the bold and the unread numbers on this page.
-// UI ONLY: nothing is saved yet, so they come back when the page is reloaded.
-document.querySelectorAll('[data-mark-all-read]').forEach(function (button) {
-    button.addEventListener('click', function () {
-        document.querySelectorAll('.notification-item.unread').forEach(function (item) {
-            item.classList.remove('unread');
-        });
-        document.querySelectorAll('[data-unread-count]').forEach(function (count) {
-            count.hidden = true;
-        });
-    });
-});

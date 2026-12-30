@@ -13,34 +13,14 @@ $currentPage = basename($_SERVER['PHP_SELF']);
 
 // Notifications for the bell (staff only; the Administrator does not receive any).
 // __DIR__ is this file's folder, so the path works from every page.
-// Real notifications from the database come first,
-// then the sample notifications, which are UI ONLY until the rest are saved in the database.
-require_once __DIR__ . '/sample_notifications.php';
-$myNotifications = [];
-
-$stmt = $conn->prepare(
-    'SELECT requests.reference_no, notifications.message, notifications.is_read, notifications.created_at
-     FROM notifications
-     JOIN requests ON requests.id = notifications.request_id
-     WHERE notifications.user_id = ?
-     ORDER BY notifications.id DESC'
-);
-$stmt->execute([$user['id']]);
-foreach ($stmt->fetchAll() as $row) {
-    $myNotifications[] = [
-        'reference' => $row['reference_no'],
-        'message'   => $row['message'],
-        'when'      => date('d M Y, H:i', strtotime($row['created_at'])),
-        'unread'    => $row['is_read'] == 0,
-        'kind'      => 'waiting',
-        'link'      => '/independenceProject/dashboard.php',
-    ];
+require_once __DIR__ . '/request_functions.php';
+$myNotifications = get_notifications($conn, $user['id']);
+$unreadCount = 0;
+foreach ($myNotifications as $notification) {
+    if ($notification['unread']) {
+        $unreadCount++;
+    }
 }
-
-foreach (sample_notifications($user['email']) as $notification) {
-    $myNotifications[] = $notification;
-}
-$unreadCount = count_unread($myNotifications);
 ?>
 <!doctype html>
 <html lang="en">
@@ -70,7 +50,9 @@ $unreadCount = count_unread($myNotifications);
                 <div class="bell-menu" id="bell-menu" hidden>
                     <div class="bell-menu-header">
                         <strong>Notifications</strong>
-                        <button type="button" class="link-button" data-mark-all-read>Mark all as read</button>
+                        <form method="post" action="/independenceProject/mark_notifications_read.php">
+                            <button type="submit" class="link-button">Mark all as read</button>
+                        </form>
                     </div>
 
                     <?php if (count($myNotifications) === 0): ?>
@@ -82,7 +64,7 @@ $unreadCount = count_unread($myNotifications);
                         <a class="notification-item <?= $notification['unread'] ? 'unread' : '' ?>" href="<?= $notification['link'] ?>">
                             <span class="notification-dot dot-<?= $notification['kind'] ?>"></span>
                             <span>
-                                <strong><?= $notification['reference'] ?></strong> <?= $notification['message'] ?>
+                                <strong><?= e($notification['reference']) ?></strong> <?= e($notification['message']) ?>
                                 <small><?= $notification['when'] ?></small>
                             </span>
                         </a>
@@ -95,9 +77,9 @@ $unreadCount = count_unread($myNotifications);
 
         <!-- Clicking the name or badge opens My profile. -->
         <a class="account-link" href="/independenceProject/profile.php" title="My profile">
-            <span class="avatar"><?= $initials ?></span>
+            <span class="avatar"><?= e($initials) ?></span>
             <span class="account-text">
-                <strong><?= $user['full_name'] ?></strong>
+                <strong><?= e($user['full_name']) ?></strong>
                 <small><?= $user['job'] ?></small>
             </span>
         </a>
@@ -115,6 +97,7 @@ $unreadCount = count_unread($myNotifications);
             <a href="/independenceProject/admin/users.php" class="<?= $currentPage === 'users.php' ? 'active' : '' ?>">Users</a>
             <a href="/independenceProject/admin/requests.php" class="<?= $currentPage === 'requests.php' ? 'active' : '' ?>">All requests</a>
             <a href="/independenceProject/admin/departments.php" class="<?= $currentPage === 'departments.php' ? 'active' : '' ?>">Departments</a>
+            <a href="/independenceProject/admin/reports.php" class="<?= $currentPage === 'reports.php' ? 'active' : '' ?>">Reports</a>
             <a href="/independenceProject/admin/audit_log.php" class="<?= $currentPage === 'audit_log.php' ? 'active' : '' ?>">Audit log</a>
         <?php elseif (can_apply_leave($user)): ?>
             <!-- Every staff member except the Director (Applicant, Approver, Coordinator) can submit requests.
@@ -158,7 +141,7 @@ $unreadCount = count_unread($myNotifications);
     ?>
     <?php if ($flash): ?>
         <div class="alert alert-<?= $flash['type'] ?> alert-dismissible" role="status" data-dismissible>
-            <span><?= $flash['text'] ?></span>
+            <span><?= e($flash['text']) ?></span>
             <button type="button" class="alert-close" aria-label="Close message">&times;</button>
         </div>
     <?php endif; ?>

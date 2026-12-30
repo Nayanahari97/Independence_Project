@@ -7,6 +7,7 @@ session_start();
 require 'includes/db.php';
 require 'includes/functions.php';
 require 'includes/check_login.php';
+require 'includes/request_functions.php';
 
 $pageTitle = 'Dashboard';
 
@@ -42,25 +43,16 @@ if ($user['role'] === 'Administrator') {
          ORDER BY departments.name"
     )->fetchAll();
 
-    // Leave requests of each status, from the database.
-    $leaveCounts = [];
+    // How many requests there are of each type and status, for example $requestCounts['LV']['Pending'].
+    $requestCounts = [];
     $stmt = $conn->query(
-        "SELECT requests.status, COUNT(*) AS total
+        'SELECT request_types.code, requests.status, COUNT(*) AS total
          FROM requests
-         JOIN leave_details ON leave_details.request_id = requests.id
-         GROUP BY requests.status"
+         JOIN request_types ON request_types.id = requests.request_type_id
+         GROUP BY request_types.code, requests.status'
     );
     foreach ($stmt as $row) {
-        $leaveCounts[$row['status']] = $row['total'];
-    }
-
-    // Item requests of each status: still sample data, until item requests are saved in the database.
-    require 'includes/sample_requests.php';
-    $itemCounts = [];
-    foreach ($sampleRequests as $request) {
-        if ($request['type'] === 'Item') {
-            $itemCounts[$request['status']] = ($itemCounts[$request['status']] ?? 0) + 1;
-        }
+        $requestCounts[$row['code']][$row['status']] = $row['total'];
     }
     $statuses = ['Pending', 'Approved', 'Rejected', 'Returned', 'Cancelled'];
 
@@ -76,59 +68,9 @@ if ($user['role'] === 'Administrator') {
 } else {
 
     // ---- Staff ----
-    // Leave requests come from the database. Item requests, approvals and section leave
-    // are still sample data until they are saved in the database.
-    require 'includes/sample_requests.php';
 
-    // ---- This user's leave requests, from the database (newest first) ----
-    $stmt = $conn->prepare(
-        'SELECT requests.reference_no, requests.status, requests.created_at, positions.name AS stage,
-                leave_details.casual_days, leave_details.vacation_days, leave_details.other_days,
-                leave_details.start_date, leave_details.end_date
-         FROM requests
-         JOIN leave_details ON leave_details.request_id = requests.id
-         LEFT JOIN positions ON positions.id = requests.current_position_id
-         WHERE requests.applicant_id = ?
-         ORDER BY requests.id DESC'
-    );
-    $stmt->execute([$user['id']]);
-
-    $allRequests = [];
-    foreach ($stmt->fetchAll() as $row) {
-        // The leave types that have days, for example "Casual and other".
-        $types = [];
-        if ($row['casual_days'] > 0) {
-            $types[] = 'casual';
-        }
-        if ($row['vacation_days'] > 0) {
-            $types[] = 'vacation';
-        }
-        if ($row['other_days'] > 0) {
-            $types[] = 'other';
-        }
-        $totalDays = $row['casual_days'] + $row['vacation_days'] + $row['other_days'];
-
-        // The same names as the sample requests, so the table can show both.
-        $allRequests[] = [
-            'reference' => $row['reference_no'],
-            'type'      => 'Leave',
-            'summary'   => ucfirst(implode(' and ', $types)) . ' leave, '
-                           . date('d M', strtotime($row['start_date'])) . ' – ' . date('d M', strtotime($row['end_date']))
-                           . ' (' . $totalDays . ' days)',
-            'submitted' => date('d M Y', strtotime($row['created_at'])),
-            'status'    => $row['status'],
-            'stage'     => $row['stage'] ?? '',
-        ];
-    }
-
-    // ---- Then the item requests: they are not saved in the database yet, so they come from the sample data ----
-    foreach (sample_my_requests($sampleRequests, $user) as $request) {
-        if ($request['type'] === 'Item') {
-            $allRequests[] = $request;
-        }
-    }
-
-    $myRequests = $allRequests;
+    // This user's leave and item requests, newest first.
+    $myRequests = get_requests($conn, 'requests.applicant_id = ?', [$user['id']]);
 
     // Count this user's own requests for the cards.
     $pendingCount = 0;
@@ -169,18 +111,17 @@ if ($user['role'] === 'Administrator') {
 
     // Approvers: how many requests are waiting for their decision.
     if ($user['role'] === 'Approver') {
-        $waitingCount = count(sample_waiting_for($sampleRequests, $user));
+        $waitingCount = count(get_waiting_requests($conn, $user));
     }
 
     // Coordinators: how many of their section's staff are on leave today.
     if ($user['role'] === 'Coordinator') {
-        $onLeaveToday = 0;
-        foreach (sample_section_leave($sampleRequests, $user) as $request) {
-            $today = date('Y-m-d');
-            if ($request['status'] === 'Approved' && $request['start'] <= $today && $request['end'] >= $today) {
-                $onLeaveToday++;
-            }
-        }
+        $onLeaveToday = count(get_requests(
+            $conn,
+            "requests.status = 'Approved' AND leave_details.start_date <= ? AND leave_details.end_date >= ?
+             AND users.section_id = (SELECT section_id FROM users WHERE id = ?)",
+            [date('Y-m-d'), date('Y-m-d'), $user['id']]
+        ));
     }
 }
 
@@ -190,7 +131,7 @@ if ($user['role'] === 'Administrator') {
 
 require 'includes/header.php';
 ?>
-<h1>Welcome, <?= $user['full_name'] ?></h1>
+<h1>Welcome, <?= e($user['full_name']) ?></h1>
 
 <?php if ($user['role'] === 'Administrator'): ?>
 
@@ -201,7 +142,7 @@ require 'includes/header.php';
         <!-- A warning the Administrator should act on. -->
         <a class="notice-card" href="/independenceProject/admin/users.php">
             <strong><?= count($noHod) ?></strong>
-            <span>department(s) with no active HOD: <?= implode(', ', array_column($noHod, 'name')) ?>. Their staff's leave cannot be approved.</span>
+            <span>department(s) with no active HOD: <?= e(implode(', ', array_column($noHod, 'name'))) ?>. Their staff's leave cannot be approved.</span>
             <span class="notice-link">Open users &rarr;</span>
         </a>
     <?php endif; ?>
@@ -230,13 +171,13 @@ require 'includes/header.php';
                         <tr>
                             <td>Leave</td>
                             <?php foreach ($statuses as $status): ?>
-                                <td class="amount"><?= $leaveCounts[$status] ?? 0 ?></td>
+                                <td class="amount"><?= $requestCounts['LV'][$status] ?? 0 ?></td>
                             <?php endforeach; ?>
                         </tr>
                         <tr>
-                            <td>Item <small class="cell-note">sample data</small></td>
+                            <td>Item</td>
                             <?php foreach ($statuses as $status): ?>
-                                <td class="amount"><?= $itemCounts[$status] ?? 0 ?></td>
+                                <td class="amount"><?= $requestCounts['IR'][$status] ?? 0 ?></td>
                             <?php endforeach; ?>
                         </tr>
                     </tbody>
@@ -274,10 +215,10 @@ require 'includes/header.php';
                     <?php foreach ($recentActions as $entry): ?>
                         <tr>
                             <td class="nowrap"><?= date('d M Y, H:i', strtotime($entry['created_at'])) ?></td>
-                            <td><?= $entry['full_name'] ?></td>
+                            <td><?= e($entry['full_name']) ?></td>
                             <!-- LEAVE_SUBMITTED is shown as "Leave submitted" -->
                             <td><span class="tag"><?= ucfirst(strtolower(str_replace('_', ' ', $entry['action']))) ?></span></td>
-                            <td><?= $entry['details'] ?? '-' ?></td>
+                            <td><?= e($entry['details'] ?? '-') ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
@@ -302,7 +243,7 @@ require 'includes/header.php';
     <?php if ($user['role'] === 'Coordinator'): ?>
         <a class="notice-card" href="/independenceProject/coordinator/section_leave.php">
             <strong><?= $onLeaveToday ?></strong>
-            <span>staff member(s) of the <?= $user['section'] ?> on leave today</span>
+            <span>staff member(s) of the <?= e($user['section']) ?> on leave today</span>
             <span class="notice-link">Open section leave &rarr;</span>
         </a>
     <?php endif; ?>
@@ -363,7 +304,7 @@ require 'includes/header.php';
                     <a class="notification-item <?= $notification['unread'] ? 'unread' : '' ?>" href="<?= $notification['link'] ?>">
                         <span class="notification-dot dot-<?= $notification['kind'] ?>"></span>
                         <span>
-                            <strong><?= $notification['reference'] ?></strong> <?= $notification['message'] ?>
+                            <strong><?= e($notification['reference']) ?></strong> <?= e($notification['message']) ?>
                             <small><?= $notification['when'] ?></small>
                         </span>
                     </a>
@@ -390,11 +331,11 @@ require 'includes/header.php';
                     <!-- array_slice(..., 0, 5) shows only the five newest requests. -->
                     <?php foreach (array_slice($myRequests, 0, 5) as $request): ?>
                         <tr>
-                            <td><a class="ref-link" href="/independenceProject/requests/view.php?ref=<?= $request['reference'] ?>"><?= $request['reference'] ?></a></td>
+                            <td><a class="ref-link" href="/independenceProject/requests/view.php?ref=<?= e($request['reference']) ?>"><?= e($request['reference']) ?></a></td>
                             <td><?= $request['type'] ?></td>
-                            <td><?= $request['summary'] ?></td>
+                            <td><?= e($request['summary']) ?></td>
                             <td class="nowrap"><?= $request['submitted'] ?></td>
-                            <td><span class="tag status-<?= strtolower($request['status']) ?>"><?= sample_status_text($request) ?></span></td>
+                            <td><span class="tag status-<?= strtolower($request['status']) ?>"><?= status_text($request) ?></span></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
@@ -416,7 +357,7 @@ require 'includes/header.php';
                 <a class="notification-item <?= $notification['unread'] ? 'unread' : '' ?>" href="<?= $notification['link'] ?>">
                     <span class="notification-dot dot-<?= $notification['kind'] ?>"></span>
                     <span>
-                        <strong><?= $notification['reference'] ?></strong> <?= $notification['message'] ?>
+                        <strong><?= e($notification['reference']) ?></strong> <?= e($notification['message']) ?>
                         <small><?= $notification['when'] ?></small>
                     </span>
                 </a>

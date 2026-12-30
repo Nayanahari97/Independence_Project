@@ -626,6 +626,13 @@ select:focus {
     color: var(--muted);
 }
 
+/* A request that has waited too long for the approver (Approvals page). */
+.tag-late {
+    background: #fdecea;
+    color: var(--red);
+    font-weight: 600;
+}
+
 .row-inactive td {
     color: var(--muted);
 }
@@ -1412,8 +1419,127 @@ input[type="file"] {
     font-size: 18px;
 }
 
+/* ---- The Administrator's reports ---- */
+.report-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.report-tabs a {
+    margin-bottom: -1px;
+    padding: 10px 16px;
+    border-bottom: 3px solid transparent;
+    color: var(--muted);
+    text-decoration: none;
+}
+
+.report-tabs a:hover {
+    color: var(--ink);
+}
+
+.report-tabs a.active {
+    border-bottom-color: var(--blue);
+    color: var(--navy);
+    font-weight: 700;
+}
+
+.report-period {
+    margin: 0 0 16px;
+    color: var(--muted);
+}
+
+.report-empty {
+    margin: 0;
+    padding: 20px 24px;
+    color: var(--muted);
+}
+
+tfoot td {
+    background: #f1f5f9;
+    font-weight: 700;
+}
+
+/* The chart of leave and item requests in each month. */
+.month-chart {
+    padding: 20px 24px;
+    overflow-x: auto;
+}
+
+.chart-key {
+    display: flex;
+    gap: 18px;
+    margin-bottom: 28px;
+    font-size: 14px;
+}
+
+.chart-key span::before {
+    content: "";
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    margin-right: 6px;
+    border-radius: 3px;
+    background: var(--blue);
+}
+
+.chart-key .key-item::before {
+    background: #eb6834;
+}
+
+.month-columns {
+    display: flex;
+}
+
+.month {
+    flex: 1 0 56px;
+    text-align: center;
+}
+
+.month small {
+    color: var(--muted);
+}
+
+.month-bars {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    height: 120px;
+    border-bottom: 1px solid var(--border);
+}
+
+.month-bar {
+    position: relative;
+    width: 18px;
+    border-radius: 4px 4px 0 0;
+    background: var(--blue);
+}
+
+.month-item {
+    background: #eb6834;
+}
+
+/* The number above a column. */
+.month-bar b {
+    position: absolute;
+    top: -20px;
+    left: 0;
+    right: 0;
+    font-size: 12px;
+    font-weight: 400;
+}
+
 /* When printing, show only the page content. */
 @media print {
+    /* Browsers leave out background colours when printing, but the bars of the charts need them. */
+    * {
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+
     .topbar,
     .sidebar,
     .no-print {
