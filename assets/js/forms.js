@@ -10,21 +10,46 @@ const totalDays = document.getElementById('total-days');
 const dayBoxes = document.querySelectorAll('[data-leave-days]');
 const leaveType = document.querySelector('[data-leave-type]');
 
-// The days box takes its limit from the chosen leave type: data-left on the chosen option
-// is the days of that type left this year.
+// The balance table has the balances of last year, this year and next year in data-balances.
+const balanceTable = document.querySelector('[data-balances]');
+const balances = balanceTable ? JSON.parse(balanceTable.dataset.balances) : {};
+
+// Leave uses the balance of the year it starts in, for example leave for January 2027 uses the 2027 balance.
+// With no start date yet, it is the year the page was opened with.
+const firstYear = balanceTable ? balanceTable.querySelector('[data-balance-year]').textContent : '';
+function leaveYear() {
+    return startDate.value === '' ? firstYear : startDate.value.slice(0, 4);
+}
+
+// Show that year's balance in the table.
+function showBalance() {
+    const balance = balances[leaveYear()];
+    if (!balance) {
+        return;
+    }
+    balanceTable.querySelector('[data-balance-year]').textContent = leaveYear();
+    balanceTable.querySelectorAll('[data-balance-used]').forEach(function (cell) {
+        cell.textContent = balance.used[cell.dataset.balanceUsed];
+    });
+    balanceTable.querySelectorAll('[data-balance-left]').forEach(function (cell) {
+        cell.textContent = balance.left[cell.dataset.balanceLeft];
+    });
+}
+
+// The days box takes its limit from the chosen leave type: the days of that type left in that year.
 function applyLeaveType() {
     if (!leaveType || dayBoxes.length === 0) {
         return;
     }
-    const chosen = leaveType.selectedOptions[0];
+    const type = leaveType.value;
+    const balance = balances[leaveYear()];
     const box = dayBoxes[0];
-    if (chosen && chosen.value !== '') {
-        box.max = chosen.dataset.left;
-        box.dataset.leaveName = chosen.value;
+    if (type !== '' && balance) {
+        box.max = balance.left[type];
     } else {
         box.removeAttribute('max');
-        box.dataset.leaveName = '';
     }
+    box.dataset.leaveName = type;
 }
 
 // The number of calendar days from the start date to the end date (both counted), or 0.
@@ -46,6 +71,7 @@ function leaveTotal() {
 }
 
 function checkLeaveForm() {
+    showBalance();
     applyLeaveType();
     const covered = coveredDays();
     const total = leaveTotal();
@@ -59,10 +85,10 @@ function checkLeaveForm() {
         endDate.setCustomValidity('');
     }
 
-    // Each type: not more than the days left this year (the box's max).
+    // Each type: not more than the days left in that year (the box's max).
     dayBoxes.forEach(function (box) {
         if (box.max !== '' && Number(box.value) > Number(box.max)) {
-            box.setCustomValidity('You have only ' + box.max + ' ' + box.dataset.leaveName + ' leave day(s) left this year.');
+            box.setCustomValidity('You have only ' + box.max + ' ' + box.dataset.leaveName + ' leave day(s) left in ' + leaveYear() + '.');
         } else {
             box.setCustomValidity('');
         }
@@ -164,8 +190,8 @@ document.querySelectorAll('input[type="file"][data-max-mb]').forEach(function (i
     });
 });
 
-// ---- Connected forms with data-confirm (for example "Cancel request"): ask "Are you sure?" first ----
-document.querySelectorAll('form[data-confirm]:not([data-ui-only])').forEach(function (form) {
+// ---- Forms with data-confirm (for example "Cancel request"): ask "Are you sure?" first ----
+document.querySelectorAll('form[data-confirm]').forEach(function (form) {
     form.addEventListener('submit', function (event) {
         if (!window.confirm(form.dataset.confirm)) {
             event.preventDefault();   // "Cancel" was clicked in the question: do not send the form
@@ -173,23 +199,16 @@ document.querySelectorAll('form[data-confirm]:not([data-ui-only])').forEach(func
     });
 });
 
-// ---- Forms that are not connected yet (data-ui-only) are checked, but do not save ----
-// data-confirm on the form:          ask "Are you sure?" first
-// data-needs-comment on a button:    that button needs the comment box filled in (Return, Reject)
-document.querySelectorAll('form[data-ui-only]').forEach(function (form) {
+// ---- The approver's decision form: Return and Reject need a comment (data-needs-comment on the button) ----
+document.querySelectorAll('form[data-decision-form]').forEach(function (form) {
+    const comment = form.querySelector('textarea[name="comment"]');
     form.addEventListener('submit', function (event) {
-        event.preventDefault();
-
-        const comment = form.querySelector('textarea[name="comment"]');
+        // event.submitter is the button that was clicked.
         if (event.submitter && event.submitter.hasAttribute('data-needs-comment') && comment.value.trim() === '') {
+            event.preventDefault();   // do not send the form
             comment.setCustomValidity('Please give a reason.');
             comment.reportValidity();
             comment.setCustomValidity('');
-            return;
-        }
-
-        if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
-            return;
         }
     });
 });

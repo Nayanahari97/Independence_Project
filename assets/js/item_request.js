@@ -3,6 +3,7 @@
 //   - the unit price is filled in from the price list (data-price on each item option)
 //   - each line's amount (price x quantity) and the total cost are worked out automatically
 //   - "+ Add another item" adds a line, and the x button removes one
+//   - a warning is shown if the total cost is more than the money left in the category's budget
 
 const itemForm = document.querySelector('[data-item-form]');
 
@@ -10,6 +11,7 @@ if (itemForm) {
     const categoryBox = itemForm.querySelector('[data-item-category]');
     const lines = itemForm.querySelector('[data-item-lines]');
     const totalText = itemForm.querySelector('[data-item-total]');
+    const budgetWarning = itemForm.querySelector('[data-budget-warning]');
 
     // 45000 becomes "Rs 45,000.00".
     function rupees(amount) {
@@ -52,6 +54,32 @@ if (itemForm) {
         });
 
         totalText.textContent = rupees(total);
+        showBudgetWarning(total);
+    }
+
+    // Warn if the category's budget cannot pay for this request. The request can still be sent.
+    function showBudgetWarning(total) {
+        const option = categoryBox.selectedOptions[0];
+        let text = '';
+
+        if (option && option.value !== '') {
+            const budgetName = option.textContent + ' budget for ' + budgetWarning.dataset.year;
+            const remaining = Number(option.dataset.remaining);
+
+            if (option.dataset.remaining === '') {
+                text = 'The ' + budgetName + ' has not been set yet.';
+            } else if (remaining <= 0) {
+                text = 'There is no money left in the ' + budgetName + '.';
+            } else if (total > remaining) {
+                text = 'Only ' + rupees(remaining) + ' is left in the ' + budgetName + ', and this request costs ' + rupees(total) + '.';
+            }
+        }
+
+        if (text !== '') {
+            text += ' You can still send this request, but the Bursar may return it.';
+        }
+        budgetWarning.textContent = text;
+        budgetWarning.className = text === '' ? '' : 'budget-box';
     }
 
     // "+ Add another item": copy the first line, emptied.

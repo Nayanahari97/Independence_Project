@@ -1,20 +1,22 @@
 <?php
-// Opens the supporting document (PDF) of one of the user's own leave requests.
-// The uploads folder cannot be opened directly (uploads/.htaccess blocks it),
-// so documents such as medical certificates are only shown to their owner, through this page.
+// Opens the supporting document (PDF) of a leave request.
+// The uploads folder cannot be opened directly (uploads/.htaccess blocks it), so documents such as
+// medical certificates are only shown through this page, to: the applicant, the approver
+// the request is waiting for, and an approver who has already decided it.
 session_start();
 require '../includes/db.php';
 require '../includes/functions.php';
 require '../includes/check_login.php';
+require '../includes/request_functions.php';
 
-$stmt = $conn->prepare(
-    'SELECT leave_details.document_path
-     FROM requests
-     JOIN leave_details ON leave_details.request_id = requests.id
-     WHERE requests.reference_no = ? AND requests.applicant_id = ?'
-);
-$stmt->execute([$_GET['ref'] ?? '', $user['id']]);
-$path = $stmt->fetchColumn();
+$request = get_request($conn, $_GET['ref'] ?? '');
+
+$path = false;
+if ($request !== null && ($request['applicant_id'] == $user['id'] || can_review_request($conn, $user, $request))) {
+    $stmt = $conn->prepare('SELECT document_path FROM leave_details WHERE request_id = ?');
+    $stmt->execute([$request['id']]);
+    $path = $stmt->fetchColumn();
+}
 
 if (!$path || !is_file(__DIR__ . '/../' . $path)) {
     http_response_code(404);

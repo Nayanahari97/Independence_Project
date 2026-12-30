@@ -4,6 +4,7 @@ session_start();
 require '../includes/db.php';
 require '../includes/functions.php';
 require '../includes/check_login.php';
+require '../includes/request_functions.php';
 
 //if the form was not filled and submitted, if you try to access this page through url, redirect to my_requests page in the UI
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -62,8 +63,16 @@ if ($form['start_date'] === '' || $form['end_date'] === '' || $form['resume_date
     $errors[] = 'Choose the start date, end date and date of resuming duties.';
 } elseif ($form['end_date'] < $form['start_date']) {
     $errors[] = 'The leave cannot end before it starts.';
-} elseif ($form['resume_date'] <= $form['end_date']) {
+} elseif ($form['resume_date'] <= $form['end_date'] || !is_real_date($form['resume_date'])) {
     $errors[] = 'The date of resuming must be after the end date of the leave.';
+} elseif ($totalDays > covered_days($form['start_date'], $form['end_date'])) {
+    $errors[] = 'The days applied for (' . $totalDays . ') are more than the dates cover (' . covered_days($form['start_date'], $form['end_date']) . ').';
+} else {
+    // The same person cannot be on leave twice on the same date.
+    $sameDates = find_same_dates($conn, $user['id'], $form['start_date'], $form['end_date']);
+    if ($sameDates) {
+        $errors[] = 'You already have leave on some of these dates (' . $sameDates . ').';
+    }
 }
 
 // ---- The reason ----
@@ -78,42 +87,18 @@ if (!isset($_POST['declaration'])) {
 }
 
 // ---- The leave balance ----
-// This user's pending and approved leave this year.
-$stmt = $conn->prepare(
-    "SELECT leave_details.casual_days, leave_details.vacation_days, leave_details.other_days
-     FROM requests
-     JOIN leave_details ON leave_details.request_id = requests.id
-     WHERE requests.applicant_id = ?
-       AND requests.status IN ('Pending', 'Approved')
-       AND YEAR(leave_details.start_date) = ?"
-);
-$stmt->execute([$user['id'], date('Y')]);
-$oldRequests = $stmt->fetchAll();
-
-// Add up the days already used, for each type of leave.
-$used = ['casual' => 0, 'vacation' => 0, 'other' => 0];
-
-foreach ($oldRequests as $old) {
-    $used['casual'] += $old['casual_days']; // Add the casual days from this request to the total used casual days. to see how many casual days have been used by this user in this year.
-    $used['vacation'] += $old['vacation_days'];
-    $used['other'] += $old['other_days'];
-}
-
-$limits = leave_limits(); // get the leave limits from the function in functions.php
-$remaining = [
-    'casual'   => $limits['casual'] - $used['casual'],
-    'vacation' => $limits['vacation'] - $used['vacation'],
-    'other'    => $limits['other'] - $used['other'],
-];
+// Leave uses the balance of the year it starts in: leave for January 2027 uses the 2027 balance, even if it is requested in 2026.
+$leaveYear = $form['start_date'] === '' ? date('Y') : date('Y', strtotime($form['start_date']));
+$remaining = leave_balance($conn, $user['id'], $leaveYear)['left'];
 
 if ($form['casual_days'] > $remaining['casual']) {
-    $errors[] = 'You have only ' . $remaining['casual'] . ' casual days left this year.';
+    $errors[] = 'You have only ' . $remaining['casual'] . ' casual days left in ' . $leaveYear . '.';
 }
 if ($form['vacation_days'] > $remaining['vacation']) {
-    $errors[] = 'You have only ' . $remaining['vacation'] . ' vacation days left this year.';
+    $errors[] = 'You have only ' . $remaining['vacation'] . ' vacation days left in ' . $leaveYear . '.';
 }
 if ($form['other_days'] > $remaining['other']) {
-    $errors[] = 'You have only ' . $remaining['other'] . ' other days left this year.';
+    $errors[] = 'You have only ' . $remaining['other'] . ' other days left in ' . $leaveYear . '.';
 }
 
 // ---- The supporting document (optional): a PDF of 5 MB or less ----
@@ -201,6 +186,10 @@ if (count($errors) === 0) {
         $actingOfficer,
         $documentPath,
     ]);
+
+    // 3. Tell the approver that a request is waiting for them.
+    notify_approver($conn, $approverPosition, $user['department_id'], $requestId,
+        $user['full_name'] . ' applied for ' . $leaveType . ' leave (' . $days . ' days). It is waiting for your decision.');
 
     log_action($conn, $user['id'], 'LEAVE_SUBMITTED', 'Submitted ' . $reference, $requestId);
 

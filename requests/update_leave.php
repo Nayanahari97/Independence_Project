@@ -1,11 +1,12 @@
 <?php
 // UPDATE: saves the changes to one of the user's own leave requests, from the "Edit request" panel on its details page.
-// Only a Pending request can be changed.
+// Only a Pending request, or one Returned for changes, can be changed. A returned one is sent to the approver again.
 // The checks are the same as in save_leave.php: if you change a rule there, change it here too.
 session_start();
 require '../includes/db.php';
 require '../includes/functions.php';
 require '../includes/check_login.php';
+require '../includes/request_functions.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /independenceProject/requests/my_requests.php');
@@ -27,7 +28,7 @@ $stmt = $conn->prepare(
 $stmt->execute([$reference, $user['id']]);
 $request = $stmt->fetch();
 
-if (!$request || $request['status'] !== 'Pending') {
+if (!$request || ($request['status'] !== 'Pending' && $request['status'] !== 'Returned')) {
     $_SESSION['message'] = ['type' => 'error', 'text' => 'This leave request can no longer be changed.'];
     header('Location: /independenceProject/requests/my_requests.php');
     exit;
@@ -77,8 +78,16 @@ if ($form['start_date'] === '' || $form['end_date'] === '' || $form['resume_date
     $errors[] = 'Choose the start date, end date and date of resuming duties.';
 } elseif ($form['end_date'] < $form['start_date']) {
     $errors[] = 'The leave cannot end before it starts.';
-} elseif ($form['resume_date'] <= $form['end_date']) {
+} elseif ($form['resume_date'] <= $form['end_date'] || !is_real_date($form['resume_date'])) {
     $errors[] = 'The date of resuming must be after the end date of the leave.';
+} elseif ($totalDays > covered_days($form['start_date'], $form['end_date'])) {
+    $errors[] = 'The days applied for (' . $totalDays . ') are more than the dates cover (' . covered_days($form['start_date'], $form['end_date']) . ').';
+} else {
+    // The same person cannot be on leave twice on the same date.
+    $sameDates = find_same_dates($conn, $user['id'], $form['start_date'], $form['end_date'], $request['id']);
+    if ($sameDates) {
+        $errors[] = 'You already have leave on some of these dates (' . $sameDates . ').';
+    }
 }
 
 // ---- The reason ----
@@ -92,42 +101,18 @@ if (!isset($_POST['declaration'])) {
 }
 
 // ---- The leave balance ----
-// The same as in save_leave.php, but "requests.id <> ?" leaves out this request,
-// so its old days are not counted twice.
-$stmt = $conn->prepare(
-    "SELECT leave_details.casual_days, leave_details.vacation_days, leave_details.other_days
-     FROM requests
-     JOIN leave_details ON leave_details.request_id = requests.id
-     WHERE requests.applicant_id = ?
-       AND requests.status IN ('Pending', 'Approved')
-       AND YEAR(leave_details.start_date) = ?
-       AND requests.id <> ?"
-);
-$stmt->execute([$user['id'], date('Y'), $request['id']]);
-$oldRequests = $stmt->fetchAll();
-
-$used = ['casual' => 0, 'vacation' => 0, 'other' => 0];
-foreach ($oldRequests as $old) {
-    $used['casual'] += $old['casual_days'];
-    $used['vacation'] += $old['vacation_days'];
-    $used['other'] += $old['other_days'];
-}
-
-$limits = leave_limits();
-$remaining = [
-    'casual'   => $limits['casual'] - $used['casual'],
-    'vacation' => $limits['vacation'] - $used['vacation'],
-    'other'    => $limits['other'] - $used['other'],
-];
+// Leave uses the balance of the year it starts in: leave for January 2027 uses the 2027 balance, even if it is requested in 2026.
+$leaveYear = $form['start_date'] === '' ? date('Y') : date('Y', strtotime($form['start_date']));
+$remaining = leave_balance($conn, $user['id'], $leaveYear, $request['id'])['left'];
 
 if ($form['casual_days'] > $remaining['casual']) {
-    $errors[] = 'You have only ' . $remaining['casual'] . ' casual days left this year.';
+    $errors[] = 'You have only ' . $remaining['casual'] . ' casual days left in ' . $leaveYear . '.';
 }
 if ($form['vacation_days'] > $remaining['vacation']) {
-    $errors[] = 'You have only ' . $remaining['vacation'] . ' vacation days left this year.';
+    $errors[] = 'You have only ' . $remaining['vacation'] . ' vacation days left in ' . $leaveYear . '.';
 }
 if ($form['other_days'] > $remaining['other']) {
-    $errors[] = 'You have only ' . $remaining['other'] . ' other days left this year.';
+    $errors[] = 'You have only ' . $remaining['other'] . ' other days left in ' . $leaveYear . '.';
 }
 
 // ---- A new supporting document (optional) ----
@@ -147,6 +132,26 @@ if ($hasFile) {
 // =====================================================================
 
 if (count($errors) === 0) {
+
+    // Who approves it: the same rule as in save_leave.php.
+    if ($user['position'] === 'HOD' || $user['position'] === 'Bursar') {
+        $approverPosition = 'Director';
+    } else {
+        $approverPosition = 'HOD';
+    }
+
+    // A transaction saves several changes as one: if any of them fails, none of them is kept.
+    // FOR UPDATE locks the request, so the approver cannot decide it while it is being saved.
+    $conn->beginTransaction();
+    $stmt = $conn->prepare('SELECT status FROM requests WHERE id = ? FOR UPDATE');
+    $stmt->execute([$request['id']]);
+    $statusNow = $stmt->fetchColumn();
+    if ($statusNow !== 'Pending' && $statusNow !== 'Returned') {
+        $conn->rollBack();
+        $_SESSION['message'] = ['type' => 'error', 'text' => 'This leave request can no longer be changed.'];
+        header('Location: /independenceProject/requests/my_requests.php');
+        exit;
+    }
 
     // A new document replaces the old one. If no file was chosen, the old one is kept.
     $documentPath = $request['document_path'];
@@ -183,7 +188,20 @@ if (count($errors) === 0) {
         $request['id'],
     ]);
 
+    // It was returned: make it Pending again and tell the approver.
+    if ($statusNow === 'Returned') {
+        $stmt = $conn->prepare(
+            "UPDATE requests SET status = 'Pending', decision_reason = NULL,
+                    current_position_id = (SELECT id FROM positions WHERE name = ?)
+             WHERE id = ?"
+        );
+        $stmt->execute([$approverPosition, $request['id']]);
+        notify_approver($conn, $approverPosition, $user['department_id'], $request['id'],
+            $user['full_name'] . ' corrected and resent a leave request. It is waiting for your decision.');
+    }
+
     log_action($conn, $user['id'], 'LEAVE_UPDATED', 'Updated ' . $reference, $request['id']);
+    $conn->commit();
     $_SESSION['message'] = ['type' => 'success', 'text' => 'Your leave request ' . $reference . ' has been updated.'];
 } else {
     // Something is wrong: send the typed values and the errors back, so the edit panel opens again.
