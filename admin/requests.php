@@ -1,11 +1,11 @@
 <?php
-// UI ONLY: the Administrator's list of all leave and item requests.
-// It shows sample data until requests are saved in the database.
+// The Administrator's list of all leave and item requests.
+// The Administrator can look at the list, but does not take part in the approvals.
 session_start();
 require '../includes/db.php';
 require '../includes/functions.php';
 require '../includes/check_login.php';
-require '../includes/sample_requests.php';
+require '../includes/request_functions.php';
 
 // Only the Administrator may use this page.
 if ($user['role'] !== 'Administrator') {
@@ -21,9 +21,11 @@ $filterStatus = $_GET['status'] ?? '';
 $filterDepartment = $_GET['department'] ?? '';
 $search = trim($_GET['search'] ?? '');
 
+$allRequests = get_requests($conn, '1 = 1');   // 1 = 1 is always true, so this gets every request
+
 // ---- Keep only the requests that match every chosen filter ----
 $requests = [];
-foreach ($sampleRequests as $request) {
+foreach ($allRequests as $request) {
     if ($filterType !== '' && $request['type'] !== $filterType) {
         continue;   // skip this request
     }
@@ -41,11 +43,11 @@ foreach ($sampleRequests as $request) {
 }
 
 // ---- Numbers for the cards (from all requests, not only the filtered ones) ----
-$totalCount = count($sampleRequests);
+$totalCount = count($allRequests);
 $pendingCount = 0;
 $approvedCount = 0;
 $rejectedCount = 0;
-foreach ($sampleRequests as $request) {
+foreach ($allRequests as $request) {
     if ($request['status'] === 'Pending') {
         $pendingCount++;
     } elseif ($request['status'] === 'Approved') {
@@ -95,13 +97,13 @@ require '../includes/header.php';
             <select id="department" name="department">
                 <option value="">All departments</option>
                 <?php foreach ($departments as $department): ?>
-                    <option value="<?= $department['name'] ?>" <?= $filterDepartment === $department['name'] ? 'selected' : '' ?>><?= $department['name'] ?></option>
+                    <option value="<?= e($department['name']) ?>" <?= $filterDepartment === $department['name'] ? 'selected' : '' ?>><?= e($department['name']) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
         <div>
             <label for="search">Reference or name</label>
-            <input type="search" id="search" name="search" value="<?= $search ?>" placeholder="e.g. LV-2026 or Kamal">
+            <input type="search" id="search" name="search" value="<?= e($search) ?>" placeholder="e.g. LV-2026 or Kamal">
         </div>
         <div class="filter-actions">
             <button type="submit" class="button">Filter</button>
@@ -121,14 +123,13 @@ require '../includes/header.php';
 
                 <?php foreach ($requests as $request): ?>
                     <tr>
-                        <!-- Clicking the reference opens the request details page. -->
-                        <td class="nowrap"><strong><?= $request['reference'] ?></strong></td>
+                        <td class="nowrap"><strong><?= e($request['reference']) ?></strong></td>
                         <td><?= $request['type'] ?></td>
-                        <td><?= $request['applicant'] ?></td>
-                        <td><?= $request['department'] ?></td>
-                        <td><?= $request['summary'] ?></td>
+                        <td><?= e($request['applicant']) ?></td>
+                        <td><?= e($request['department']) ?></td>
+                        <td><?= e($request['summary']) ?></td>
                         <td class="nowrap"><?= $request['submitted'] ?></td>
-                        <td><span class="tag status-<?= strtolower($request['status']) ?>"><?= sample_status_text($request) ?></span></td>
+                        <td><span class="tag status-<?= strtolower($request['status']) ?>"><?= status_text($request) ?></span></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

@@ -1,12 +1,11 @@
 <?php
-// UI ONLY: the Coordinator's view of leave decisions for staff in their own section,
+// The Coordinator's view of leave decisions for staff in their own section,
 // so tasks can be planned around absences. The Coordinator only views; they do not approve.
-// It shows sample data until requests are saved in the database.
 session_start();
 require '../includes/db.php';
 require '../includes/functions.php';
 require '../includes/check_login.php';
-require '../includes/sample_requests.php';
+require '../includes/request_functions.php';
 
 // Only Coordinators see a section's leave.
 if ($user['role'] !== 'Coordinator') {
@@ -17,7 +16,15 @@ if ($user['role'] !== 'Coordinator') {
 $pageTitle = 'Section leave';
 
 $today = date('Y-m-d');   // for example 2026-11-11
-$leave = sample_section_leave($sampleRequests, $user);
+
+// The leave decisions for staff in this Coordinator's own section.
+$leave = get_requests(
+    $conn,
+    "request_types.code = 'LV' AND requests.status IN ('Approved', 'Rejected')
+     AND users.section_id = (SELECT section_id FROM users WHERE id = ?)",
+    [$user['id']]
+);
+
 
 // Sort the approved leave into: on leave today, coming up, and already finished.
 $onLeaveToday = [];
@@ -61,7 +68,7 @@ require '../includes/header.php';
                 <!-- array_merge puts the two lists together: today's first, then upcoming. -->
                 <?php foreach (array_merge($onLeaveToday, $upcoming) as $request): ?>
                     <tr>
-                        <td><?= $request['applicant'] ?></td>
+                        <td><?= e($request['applicant']) ?></td>
                         <td><?= $request['leave_type'] ?></td>
                         <td class="nowrap"><?= date('d M Y', strtotime($request['start'])) ?></td>
                         <td class="nowrap"><?= date('d M Y', strtotime($request['end'])) ?></td>
@@ -93,16 +100,12 @@ require '../includes/header.php';
                 <?php endif; ?>
 
                 <?php foreach ($leave as $request): ?>
-                    <?php
-                    // The HOD's step is the second one in the approval history.
-                    $hodStep = $request['steps'][1];
-                    ?>
                     <tr>
-                        <td><?= $request['reference'] ?></td>
-                        <td><?= $request['applicant'] ?></td>
-                        <td><?= $request['summary'] ?></td>
+                        <td><?= e($request['reference']) ?></td>
+                        <td><?= e($request['applicant']) ?></td>
+                        <td><?= e($request['summary']) ?></td>
                         <td><span class="tag status-<?= strtolower($request['status']) ?>"><?= $request['status'] ?></span></td>
-                        <td><?= $hodStep[2] ?></td>
+                        <td><?= $request['decided'] ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

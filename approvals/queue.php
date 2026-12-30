@@ -1,12 +1,12 @@
 <?php
-// UI ONLY: the approver's queue (HOD, Bursar or Director):
+// The approver's queue (HOD, Bursar or Director):
 // requests waiting for their decision, and the ones they have already decided.
-// It shows sample data until requests are saved in the database.
 session_start();
 require '../includes/db.php';
 require '../includes/functions.php';
 require '../includes/check_login.php';
-require '../includes/sample_requests.php';
+require '../includes/request_functions.php';
+require '../includes/report_functions.php';   // for follow_request(), which finds how long a request has waited
 
 // Only approvers have an approval queue.
 if ($user['role'] !== 'Approver') {
@@ -16,9 +16,44 @@ if ($user['role'] !== 'Approver') {
 
 $pageTitle = 'Approvals';
 
-$waiting = sample_waiting_for($sampleRequests, $user);
-$decided = sample_decided_by($sampleRequests, $user);
+$waiting = get_waiting_requests($conn, $user);
 
+// How many whole days each request has waited for this approver (worked out in the same way as the Approval time report).
+$history = get_request_history($conn);
+foreach ($waiting as $index => $request) {
+    $since = follow_request($request, $history[$request['id']] ?? [])['since'];
+    $waiting[$index]['days'] = (int) floor(days_between($since, date('Y-m-d H:i:s')));
+    $waiting[$index]['since'] = $since;
+}
+
+// The request that has waited longest comes first, so old requests are not forgotten.
+// The approver can still open any request, for example an urgent one.
+usort($waiting, fn($a, $b) => $a['since'] <=> $b['since']);
+
+// A request that has waited more than this many days is shown in red.
+$longWait = 3;
+
+// The decisions this approver has made, newest first, each with its request's details.
+$stmt = $conn->prepare('SELECT request_id, decision, created_at FROM decisions WHERE approver_id = ? ORDER BY id DESC');
+$stmt->execute([$user['id']]);
+$myDecisions = $stmt->fetchAll();
+
+$requestsById = [];
+foreach (get_requests($conn, 'requests.id IN (SELECT request_id FROM decisions WHERE approver_id = ?)', [$user['id']]) as $request) {
+    $requestsById[$request['id']] = $request;
+}
+
+$decided = [];
+foreach ($myDecisions as $row) {
+    $request = $requestsById[$row['request_id']];
+    $request['my_decision'] = $row['decision'];
+    // The Bursar's approval of an item request is a budget check.
+    if ($user['position'] === 'Bursar' && $row['decision'] === 'Approved') {
+        $request['my_decision'] = 'Funds confirmed';
+    }
+    $request['decided_on'] = date('d M Y, H:i', strtotime($row['created_at']));
+    $decided[] = $request;
+}
 
 require '../includes/header.php';
 ?>
@@ -34,22 +69,29 @@ require '../includes/header.php';
     <div class="card table-wrap">
         <table>
             <thead>
-                <tr><th>Reference</th><th>Type</th><th>Applicant</th><th>Department</th><th>Details</th><th>Submitted</th><th></th></tr>
+                <tr><th>Reference</th><th>Type</th><th>Applicant</th><th>Department</th><th>Details</th><th>Submitted</th><th>Waiting</th><th></th></tr>
             </thead>
             <tbody>
                 <?php if (count($waiting) === 0): ?>
-                    <tr><td colspan="7" class="empty">Nothing is waiting for your decision.</td></tr>
+                    <tr><td colspan="8" class="empty">Nothing is waiting for your decision.</td></tr>
                 <?php endif; ?>
 
                 <?php foreach ($waiting as $request): ?>
                     <tr>
-                        <td><a class="ref-link" href="/independenceProject/approvals/review.php?ref=<?= $request['reference'] ?>"><?= $request['reference'] ?></a></td>
+                        <td><a class="ref-link" href="/independenceProject/approvals/review.php?ref=<?= e($request['reference']) ?>"><?= e($request['reference']) ?></a></td>
                         <td><?= $request['type'] ?></td>
-                        <td><?= $request['applicant'] ?></td>
-                        <td><?= $request['department'] ?></td>
-                        <td><?= $request['summary'] ?></td>
+                        <td><?= e($request['applicant']) ?></td>
+                        <td><?= e($request['department']) ?></td>
+                        <td><?= e($request['summary']) ?></td>
                         <td class="nowrap"><?= $request['submitted'] ?></td>
-                        <td><a class="button button-small" href="/independenceProject/approvals/review.php?ref=<?= $request['reference'] ?>">Review</a></td>
+                        <td>
+                            <?php if ($request['days'] > $longWait): ?>
+                                <span class="tag tag-late">Waiting <?= $request['days'] ?> days</span>
+                            <?php else: ?>
+                                <span class="nowrap"><?= $request['days'] === 0 ? 'Less than 1 day' : $request['days'] . ($request['days'] === 1 ? ' day' : ' days') ?></span>
+                            <?php endif; ?>
+                        </td>
+                        <td><a class="button button-small" href="/independenceProject/approvals/review.php?ref=<?= e($request['reference']) ?>">Review</a></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -71,12 +113,12 @@ require '../includes/header.php';
 
                 <?php foreach ($decided as $request): ?>
                     <tr>
-                        <td><a class="ref-link" href="/independenceProject/approvals/review.php?ref=<?= $request['reference'] ?>"><?= $request['reference'] ?></a></td>
+                        <td><a class="ref-link" href="/independenceProject/approvals/review.php?ref=<?= e($request['reference']) ?>"><?= e($request['reference']) ?></a></td>
                         <td><?= $request['type'] ?></td>
-                        <td><?= $request['applicant'] ?></td>
+                        <td><?= e($request['applicant']) ?></td>
                         <td><?= $request['my_decision'] ?></td>
                         <td><?= $request['decided_on'] ?></td>
-                        <td><span class="tag status-<?= strtolower($request['status']) ?>"><?= sample_status_text($request) ?></span></td>
+                        <td><span class="tag status-<?= strtolower($request['status']) ?>"><?= status_text($request) ?></span></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
