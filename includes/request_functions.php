@@ -432,3 +432,68 @@ function get_notifications($conn, $userId)
     }
     return $notifications;
 }
+
+// ================= Leave rules, used by the leave form, save_leave.php and update_leave.php =================
+
+// Is this text a real date? "abc" and 2027-02-31 are not.
+function is_real_date($text)
+{
+    return date('Y-m-d', strtotime($text)) === $text;
+}
+
+// How many days the dates cover, counting both the first and the last day. 10 to 12 January is 3 days.
+// Dates that are not real cover 0 days, so the request is refused.
+function covered_days($startDate, $endDate)
+{
+    if (!is_real_date($startDate) || !is_real_date($endDate)) {
+        return 0;
+    }
+
+    // strtotime() gives the date in seconds. One day is 86400 seconds.
+    return (int) round((strtotime($endDate) - strtotime($startDate)) / 86400) + 1;
+}
+
+// The reference of this user's pending or approved leave that shares a date with these dates, or false if there is none.
+// Two periods share a date if each one starts before (or on the day) the other one ends.
+// $exceptId leaves out the request being edited (0 = none).
+function find_same_dates($conn, $userId, $startDate, $endDate, $exceptId = 0)
+{
+    $stmt = $conn->prepare(
+        "SELECT requests.reference_no
+         FROM requests
+         JOIN leave_details ON leave_details.request_id = requests.id
+         WHERE requests.applicant_id = ?
+           AND requests.status IN ('Pending', 'Approved')
+           AND leave_details.start_date <= ? AND leave_details.end_date >= ?
+           AND requests.id <> ?
+         LIMIT 1"
+    );
+    $stmt->execute([$userId, $endDate, $startDate, $exceptId]);
+    return $stmt->fetchColumn();
+}
+
+// This user's leave balance in one year: the days used and the days left of each type.
+// Pending and approved leave counts, in the year the leave starts. Rejected, returned and cancelled leave does not.
+// $exceptId leaves out the request being edited (0 = none).
+function leave_balance($conn, $userId, $year, $exceptId = 0)
+{
+    $stmt = $conn->prepare(
+        "SELECT SUM(leave_details.casual_days) AS casual, SUM(leave_details.vacation_days) AS vacation,
+                SUM(leave_details.other_days) AS other
+         FROM requests
+         JOIN leave_details ON leave_details.request_id = requests.id
+         WHERE requests.applicant_id = ?
+           AND requests.status IN ('Pending', 'Approved')
+           AND YEAR(leave_details.start_date) = ?
+           AND requests.id <> ?"
+    );
+    $stmt->execute([$userId, $year, $exceptId]);
+    $sums = $stmt->fetch();
+
+    $balance = ['used' => [], 'left' => []];
+    foreach (leave_limits() as $type => $limit) {
+        $balance['used'][$type] = (float) $sums[$type];   // no leave yet gives 0
+        $balance['left'][$type] = $limit - $balance['used'][$type];
+    }
+    return $balance;
+}
