@@ -12,7 +12,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-// The Director does not apply for leave in this system (the Vice-Chancellor approves it, outside the system).
+// The Director and the Administrator do not apply for leave in this system.
+// The menu hides the page from them, but the check is needed here too, because a form can be sent without opening the page.
 if (!can_apply_leave($user)) {
     header('Location: /independenceProject/dashboard.php');
     exit;

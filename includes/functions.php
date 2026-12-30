@@ -43,11 +43,12 @@ function can_request_items($user)
     return $user['position'] === null;
 }
 
-// Who can apply for leave in the system: everyone except the Director.
+// Who can apply for leave in the system: everyone except the Director and the Administrator.
 // The Director's leave is approved by the Vice-Chancellor, outside this system.
+// The Administrator account only manages the system, so it makes no requests.
 function can_apply_leave($user)
 {
-    return $user['position'] !== 'Director';
+    return $user['position'] !== 'Director' && $user['role'] !== 'Administrator';
 }
 
 // The most days of each type of leave a staff member can take in one calendar year.
